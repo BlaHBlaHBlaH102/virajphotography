@@ -5,7 +5,7 @@ The photography site: birds, Tanzania and California, sorted by when each frame 
 - **Opening**: a nine-blade iris that opens onto the lion as you scroll.
 - **Rearrange**: one set of photos that moves between a sphere, days, hours, colors and focal lengths.
 - **Photos**: chapters in the order they were shot, never cropped.
-- **Every frame**: the full archive on a timeline. Press a date to open its contact sheet.
+- **Every frame**: the full archive, day by day, with a timeline above each day’s photos. Press a date to fold it away.
 - Any open photo has its own link, such as `/#/p/5349`.
 
 ## Run it

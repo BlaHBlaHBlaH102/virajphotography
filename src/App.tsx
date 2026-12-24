@@ -21,7 +21,7 @@ export default function App() {
       <Nav />
       <main>
         <Hero onOpen={from(false)} />
-        <Field onOpen={from(false)} />
+        <Field onOpen={(next, every) => from(every)(next)} />
         <Chapters onOpen={from(false)} />
         <Frames onOpen={from(true)} />
       </main>

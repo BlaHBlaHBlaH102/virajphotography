@@ -1,4 +1,4 @@
-import { CSSProperties, useEffect, useState } from "react";
+import { CSSProperties, useState } from "react";
 import { DayRow, days, frames, hourOf, Photo, photos, shortDay, src, time } from "../photos";
 
 const FROM = 7;
@@ -6,6 +6,8 @@ const TO = 22;
 const pos = (hour: number) => ((hour - FROM) / (TO - FROM)) * 100;
 const MARKS = [8, 10, 12, 14, 16, 18, 20];
 const label = (h: number) => (h === 12 ? "noon" : `${h % 12} ${h < 12 ? "am" : "pm"}`);
+
+const everyDay = () => new Set(days.map((d) => d.key));
 
 type RowProps = { d: DayRow; on: Photo | null; open: boolean; onToggle: () => void; onPick: (p: Photo) => void; onOpen: (id: string) => void };
 
@@ -54,16 +56,12 @@ function Row({ d, on, open, onToggle, onPick, onOpen }: RowProps) {
 
 export default function Frames({ onOpen }: { onOpen: (id: string) => void }) {
   const [active, setActive] = useState<Photo>(photos.find((p) => p.id === "5553") ?? photos[0]);
-  const [open, setOpen] = useState<Set<string>>(new Set(["2025-07-04"]));
-  const [all, setAll] = useState(false);
-  useEffect(() => {
-    if (all) setOpen(new Set(days.map((d) => d.key)));
-  }, [all]);
+  const [open, setOpen] = useState<Set<string>>(everyDay);
+  const all = open.size === days.length;
   const toggle = (key: string) => {
     const next = new Set(open);
     if (!next.delete(key)) next.add(key);
     setOpen(next);
-    setAll(next.size === days.length);
   };
   const trips = [...new Set(days.map((d) => d.trip))];
   return (
@@ -72,9 +70,9 @@ export default function Frames({ onOpen }: { onOpen: (id: string) => void }) {
         <h2 className="display-xl">Every frame</h2>
         <div>
           <p className="lede">
-            All {frames.length.toLocaleString("en-US")} of them, each a line at the local time it was taken. Press a date to see that day in full.
+            All {frames.length.toLocaleString("en-US")} of them, day by day, with a line for each at the local time it was taken. Press a date to fold that day away.
           </p>
-          <button className="link" onClick={() => (all ? (setAll(false), setOpen(new Set())) : setAll(true))}>{all ? "Close every day" : "Open every day"}</button>
+          <button className="link" onClick={() => setOpen(all ? new Set() : everyDay())}>{all ? "Close every day" : "Open every day"}</button>
         </div>
       </div>
       <div className="wrap frames-grid">

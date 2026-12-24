@@ -42,22 +42,21 @@ export const photos: Photo[] = (manifest as Raw[]).map(({ t, ...p }) => ({
 }));
 
 const shootOf = (id: string) => shoots.find((s) => +id >= s.from && +id <= s.to)!.id as SetId;
-type Row = [id: string, t: string, w: number, h: number, color: string, mm: number, f: number, shutter: string, iso: number, lens: string];
+type Row = [id: string, t: string, w: number, h: number, color: string, mm: number, f: number, shutter: string, iso: number, lens: string, hue: number, chroma: number, light: number];
+
+/** The frames outside the chapters, in the order of the tiles in sheet.webp. */
+export const archive: Photo[] = (rows as unknown as Row[]).map(([id, t, w, h, color, mm, f, shutter, iso, lens, hue, chroma, light]) => ({
+  id, w, h, mm, f, shutter, iso, lens, hue, chroma, light,
+  title: `Frame ${id}`,
+  set: shootOf(id),
+  ar: w / h,
+  at: new Date(`${t}Z`),
+  palette: [color],
+  featured: false,
+}));
 
 /** Every frame, featured or not, oldest first. */
-export const frames: Photo[] = [
-  ...photos,
-  ...(rows as unknown as Row[]).map(([id, t, w, h, color, mm, f, shutter, iso, lens]) => ({
-    id, w, h, mm, f, shutter, iso, lens,
-    title: `Frame ${id}`,
-    set: shootOf(id),
-    ar: w / h,
-    at: new Date(`${t}Z`),
-    palette: [color],
-    hue: 0, chroma: 0, light: 0,
-    featured: false,
-  })),
-].sort((a, b) => +a.at - +b.at || a.id.localeCompare(b.id));
+export const frames: Photo[] = [...photos, ...archive].sort((a, b) => +a.at - +b.at || a.id.localeCompare(b.id));
 export const byId = new Map(frames.map((p) => [p.id, p]));
 
 export const src = (p: Photo, size: "s" | "m" | "l") => `/photos/${p.id}-${size}.webp`;

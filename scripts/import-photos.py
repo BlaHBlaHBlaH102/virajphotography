@@ -16,6 +16,8 @@ What goes where:
   src/data/hidden.json    frame numbers that must never be published
   src/data/photos.json    written here: the featured photos in full detail
   src/data/frames.json    written here: every other frame, one short row each
+  public/photos/sheet.webp  written here: those frames as tiny tiles in one image,
+                          in the same order, for the Rearrange section
 
 The published copies carry no EXIF, so no GPS position gets out. Entries already in
 the manifests are kept when their original is not in the folder.
@@ -36,6 +38,7 @@ DATA = ROOT / "src" / "data"
 OUT = ROOT / "public" / "photos"
 FEATURED = {"s": (320, 70), "m": (1000, 76), "l": (2200, 80)}
 ARCHIVE = {"s": (320, 62), "l": (1400, 66)}
+SHEET = (48, 72, 48)  # columns, then tile width and height; matches src/components/Archive.tsx
 LENSES = {
     "150-600mm F5-6.3 DG OS HSM | Contemporary 015": "Sigma 150-600mm Contemporary",
     "EF-S17-85mm f/4-5.6 IS USM": "Canon EF-S 17-85mm",
@@ -129,8 +132,18 @@ def convert(item):
     if featured:
         return frame, {"id": frame, "t": t, "w": w, "h": h, "palette": palette, "hue": hue, "chroma": chroma, "light": light, **info}
     lens = info.get("lens")
-    row = [frame, t, w, h, palette[0], info.get("mm", 0), info.get("f", 0), info.get("shutter", ""), info.get("iso", 0), lens or ""]
+    row = [frame, t, w, h, palette[0], info.get("mm", 0), info.get("f", 0), info.get("shutter", ""), info.get("iso", 0), lens or "", hue, chroma, light]
     return frame, row
+
+
+def write_sheet(rows):
+    cols, tw, th = SHEET
+    sheet = Image.new("RGB", (cols * tw, -(-len(rows) // cols) * th))
+    for i, row in enumerate(rows):
+        with Image.open(OUT / f"{row[0]}-s.webp") as im:
+            tile = ImageOps.contain(im.convert("RGB"), (tw, th), Image.Resampling.LANCZOS)
+        sheet.paste(tile, (i % cols * tw, i // cols * th))
+    sheet.save(OUT / "sheet.webp", quality=72, method=6)
 
 
 def write(name, rows):
@@ -170,7 +183,9 @@ def main():
     photos = {f: p for f, p in photos.items() if f in CAPTIONS and f not in HIDDEN}
     frames = {f: r for f, r in frames.items() if f not in photos and f not in HIDDEN}
     write("photos.json", sorted(photos.values(), key=lambda p: (p["t"], p["id"])))
-    write("frames.json", sorted(frames.values(), key=lambda r: (r[1], r[0])))
+    archive = sorted(frames.values(), key=lambda r: (r[1], r[0]))
+    write("frames.json", archive)
+    write_sheet(archive)
 
     # drop published copies that no manifest mentions any more
     keep = {f"{f}-{t}.webp" for f in photos for t in FEATURED} | {f"{f}-{t}.webp" for f in frames for t in ARCHIVE}

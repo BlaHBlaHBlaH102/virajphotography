@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion, useSize } from "../hooks";
-import { hourOf, Photo, photos, dayKey, shortDay, src } from "../photos";
+import Archive from "./Archive";
+import { archive, frames, hourOf, Photo, photos, day, dayKey, shortDay, src } from "../photos";
 
 const MODES = [
   ["sphere", "Sphere"],
@@ -10,13 +11,13 @@ const MODES = [
   ["lens", "Lens"],
 ] as const;
 type Mode = (typeof MODES)[number][0];
-type Spot = { x: number; y: number; s: number; lon: number; lat: number; z: number };
+export type Spot = { x: number; y: number; s: number; lon: number; lat: number; z: number };
 type Label = { text: string; x: number; y: number; w: number; side?: boolean };
 type Layout = { spots: Map<string, Spot>; labels: Label[] };
 type Group = { label: string; items: Photo[] };
 
-const BASE = 180; // tile width before scaling; matches .tile in the stylesheet
-const GAP = 4;
+export const BASE = 180; // tile width before scaling; matches .tile in the stylesheet
+const GAP = 2;
 const flat = (x: number, y: number, s: number): Spot => ({ x, y, s, lon: 0, lat: 0, z: 0 });
 /** A photo's scale inside a 3:2 cell of the given width, never cropped. */
 const fitted = (p: Photo, cell: number) => (Math.min(cell, (cell / 1.5) * p.ar) / BASE);
@@ -27,7 +28,7 @@ function bars(groups: Group[], w: number, h: number): Layout {
   const between = w < 700 ? 6 : 16;
   const room = w - between * (groups.length - 1);
   let best = { cell: 0, rows: 1 };
-  for (let rows = 1; rows <= photos.length; rows++) {
+  for (let rows = 1; rows <= frames.length; rows++) {
     const cols = groups.reduce((n, g) => n + Math.ceil(g.items.length / rows), 0);
     const cell = Math.min(room / cols - GAP, (floor / rows - GAP) * 1.5, 230);
     if (cell > best.cell) best = { cell, rows };
@@ -58,7 +59,7 @@ function sideBars(groups: Group[], w: number, h: number): Layout {
   const between = 7;
   const room = h - between * (groups.length - 1);
   let best = { cell: 0, cols: 1 };
-  for (let cols = 1; cols <= 20; cols++) {
+  for (let cols = 1; cols <= 40; cols++) {
     const lines = groups.reduce((n, g) => n + Math.ceil(g.items.length / cols), 0);
     const cell = Math.min((w - left) / cols - GAP, (room / lines - GAP) * 1.5);
     if (cell > best.cell) best = { cell, cols };
@@ -128,34 +129,34 @@ const group = (key: (p: Photo) => string, items: Photo[]) => {
   return m;
 };
 const clock = (h: number) => `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`;
-const byDay = [...group((p) => dayKey(p.at), photos)].map(([, items]) => ({ label: shortDay(items[0].at), items }));
-const byHour = [...group((p) => String(Math.floor(hourOf(p.at))), [...photos].sort((a, b) => hourOf(a.at) - hourOf(b.at)))].map(
+const byDay = [...group((p) => dayKey(p.at), frames)].map(([, items]) => ({ label: shortDay(items[0].at), items }));
+const byHour = [...group((p) => String(Math.floor(hourOf(p.at))), [...frames].sort((a, b) => hourOf(a.at) - hourOf(b.at)))].map(
   ([h, items]) => ({ label: clock(+h), items, hour: +h })
 );
-const recorded = photos.filter((p) => p.mm);
+const recorded = frames.filter((p) => p.mm);
 const byLens: Group[] = [
   { label: "Under 100 mm", items: recorded.filter((p) => p.mm! < 100) },
   { label: "100-299", items: recorded.filter((p) => p.mm! >= 100 && p.mm! < 300) },
   { label: "300-599", items: recorded.filter((p) => p.mm! >= 300 && p.mm! < 600) },
   { label: "600 mm", items: recorded.filter((p) => p.mm! >= 600) },
-  { label: "Not recorded", items: photos.filter((p) => !p.mm) },
+  { label: "Not recorded", items: frames.filter((p) => !p.mm) },
 ].filter((g) => g.items.length);
 const GRAY = 0.055;
 const byColor = [
-  ...photos.filter((p) => p.chroma >= GRAY).sort((a, b) => a.hue - b.hue || a.light - b.light),
-  ...photos.filter((p) => p.chroma < GRAY).sort((a, b) => a.light - b.light),
+  ...frames.filter((p) => p.chroma >= GRAY).sort((a, b) => a.hue - b.hue || a.light - b.light),
+  ...frames.filter((p) => p.chroma < GRAY).sort((a, b) => a.light - b.light),
 ];
 const busiest = byHour.reduce((a, b) => (b.items.length > a.items.length ? b : a));
 
 const NOTES: Record<Mode, string> = {
   sphere: "Drag to turn it. Press any photo to open it.",
-  day: `${photos.length} photos from ${byDay.length} days of shooting.`,
+  day: `${frames.length.toLocaleString("en-US")} photos from ${byDay.length} days of shooting.`,
   hour: `Local time of day. The busiest hour is ${clock(busiest.hour)}, with ${busiest.items.length} photos.`,
   color: "Sorted by the strongest color in each frame, with the grays at the end.",
-  lens: `${recorded.filter((p) => p.mm! >= 600).length} of the ${recorded.length} photos with a recorded focal length were taken at 600 mm.`,
+  lens: `${recorded.filter((p) => p.mm! >= 600).length} of the ${recorded.length.toLocaleString("en-US")} photos with a recorded focal length were taken at 600 mm.`,
 };
 
-export default function Field({ onOpen }: { onOpen: (id: string) => void }) {
+export default function Field({ onOpen }: { onOpen: (id: string, every: boolean) => void }) {
   const still = useReducedMotion();
   const [mode, setMode] = useState<Mode>("sphere");
   const [spin, setSpin] = useState(true);
@@ -223,6 +224,36 @@ export default function Field({ onOpen }: { onOpen: (id: string) => void }) {
     r.vx = r.vy = 0;
   };
 
+  const flatMode = mode !== "sphere";
+  /** The archive photo under the pointer; those are drawn on a canvas, not elements of their own. */
+  const under = (e: React.MouseEvent<HTMLElement>) => {
+    if (!flatMode || (e.target as Element).closest(".tile")) return null;
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - box.left;
+    const y = e.clientY - box.top;
+    return archive.find((p) => {
+      const s = layout.spots.get(p.id);
+      if (!s) return false;
+      const half = (BASE * s.s + GAP) / 2;
+      return Math.abs(x - s.x) <= half && Math.abs(y - s.y) <= half / p.ar;
+    }) ?? null;
+  };
+
+  const spot = flatMode && hover ? layout.spots.get(hover.id) : undefined;
+  let zoom: React.CSSProperties | null = null;
+  if (hover && spot) {
+    const zw = hover.ar < 1 ? 190 : 270;
+    const zh = zw / hover.ar;
+    const tile = (BASE * spot.s) / hover.ar / 2 + 10;
+    zoom = {
+      width: zw,
+      aspectRatio: hover.ar,
+      backgroundColor: hover.palette[0],
+      left: Math.max(0, Math.min(w - zw, spot.x - zw / 2)),
+      top: spot.y - tile - zh > -60 ? spot.y - tile - zh : spot.y + tile,
+    };
+  }
+
   return (
     <section className="sec field" id="rearrange">
       <div className="wrap head">
@@ -239,7 +270,11 @@ export default function Field({ onOpen }: { onOpen: (id: string) => void }) {
       <div className="wrap">
         <div
           ref={stage}
-          className={`stage stage-${mode}`}
+          className={`stage stage-${mode}${flatMode && hover ? " on-photo" : ""}`}
+          onClick={(e) => {
+            const p = under(e);
+            if (p) onOpen(p.id, true);
+          }}
           onPointerDown={(e) => {
             const r = rot.current;
             r.moved = 0;
@@ -249,6 +284,10 @@ export default function Field({ onOpen }: { onOpen: (id: string) => void }) {
           }}
           onPointerMove={(e) => {
             const r = rot.current;
+            if (flatMode) {
+              if (e.pointerType !== "touch" && !(e.target as Element).closest(".tile")) setHover(under(e));
+              return;
+            }
             if (!r.drag) return;
             r.moved += Math.abs(e.movementX) + Math.abs(e.movementY);
             // capture only once it is clearly a drag, so a plain press still reaches the photo
@@ -267,6 +306,7 @@ export default function Field({ onOpen }: { onOpen: (id: string) => void }) {
             setHover(null);
           }}
         >
+          <Archive spots={flatMode ? layout.spots : null} w={w} h={h} still={still} />
           <div className="world" ref={world}>
             {w > 0 && photos.map((p, i) => {
               const s = layout.spots.get(p.id)!;
@@ -281,7 +321,7 @@ export default function Field({ onOpen }: { onOpen: (id: string) => void }) {
                     transitionDelay: still ? "0ms" : `${(i % 24) * 9}ms`,
                     transform: `translate(-50%,-50%) translate3d(${s.x - w / 2}px,${s.y - h / 2}px,0px) rotateY(${s.lon}deg) rotateX(${s.lat}deg) translateZ(${s.z}px) scale(${s.s})`,
                   }}
-                  onClick={() => rot.current.moved <= 6 && onOpen(p.id)}
+                  onClick={() => rot.current.moved <= 6 && onOpen(p.id, flatMode)}
                   onPointerEnter={(e) => {
                     if (e.pointerType === "touch") return;
                     rot.current.hold = true;
@@ -293,7 +333,10 @@ export default function Field({ onOpen }: { onOpen: (id: string) => void }) {
                     setHover(p);
                     face(p);
                   }}
-                  onBlur={() => (rot.current.hold = false)}
+                  onBlur={() => {
+                    rot.current.hold = false;
+                    setHover(null);
+                  }}
                 >
                   <img src={src(p, "s")} alt="" loading="lazy" draggable={false} />
                 </button>
@@ -303,9 +346,10 @@ export default function Field({ onOpen }: { onOpen: (id: string) => void }) {
           {layout.labels.map((l) => (
             <span className={l.side ? "bar-label side" : "bar-label"} key={l.text} style={{ left: l.x, top: l.y, maxWidth: Math.max(l.w + 6, 26) }}>{l.text}</span>
           ))}
+          {zoom && <span className="zoom" style={zoom}><img key={hover!.id} src={src(hover!, "s")} alt="" /></span>}
         </div>
         <div className="field-foot">
-          <span>{hover ? hover.title : ""}</span>
+          <span>{hover ? (hover.featured ? hover.title : `${hover.title}, ${day(hover.at)}`) : ""}</span>
           {mode === "sphere" && !still && <button className="link" onClick={() => setSpin(!spin)}>{spin ? "Stop turning" : "Keep turning"}</button>}
         </div>
       </div>
