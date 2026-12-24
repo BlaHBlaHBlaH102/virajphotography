@@ -1,5 +1,5 @@
 /**
- * The iris of the opening scene, ray-cast in one shader: seven blades lying on a tilted plane, their
+ * The iris of the opening scene, ray-cast in one shader: seven blades seen head on, their
  * thickness, the lens barrel behind them, and the sun coming through. The opening itself is left
  * transparent, so the photo under the canvas shows, with the flare added on top of it.
  */
@@ -7,8 +7,6 @@ export type Iris = {
   /** Center of the opening and its radius, in CSS pixels. */
   cx: number; cy: number; r: number;
   turn: number;
-  /** How far the plane leans back, in radians, across and down. */
-  tiltX: number; tiltY: number;
   /** Strength of the sun, and depth of the barrel behind the blades, 0 to 1. */
   sun: number; depth: number;
 };
@@ -17,7 +15,7 @@ export const BLADES = 7;
 const VERT = `attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`;
 const FRAG = `precision highp float;
 uniform vec2 size;uniform float k;
-uniform vec3 hole;uniform float turn,sun,depth;uniform vec2 tilt;uniform vec3 glow;
+uniform vec3 hole;uniform float turn,sun,depth;uniform vec3 glow;
 const float N=${BLADES}.,STEP=6.2831853/N;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -89,7 +87,7 @@ vec3 blade(vec2 p,float px,vec2 sunAt){
 
 // The barrel behind the blades: a dark tube with a stack of machined baffles.
 vec3 barrel(vec2 dir2,float depth,float ang,vec2 sunAt){
-  float rib=fract(depth*13.);
+  float rib=fract(depth*6.);
   float step_=smoothstep(0.,.12,rib)*smoothstep(1.,.72,rib);
   float face=.5+.5*dot(dir2,normalize(-sunAt+1e-4));
   vec3 c=vec3(.015,.0155,.018)*(.4+step_);
@@ -111,29 +109,21 @@ void main(){
   vec2 s=vec2(frag.x-hole.x,hole.y-frag.y); // from the center of the opening, y up
   float R=hole.z,F=.78*length(box);
 
-  // the plane the blades lie on, leaning away from the viewer
-  float cx=cos(tilt.x),sx=sin(tilt.x),cy=cos(tilt.y),sy=sin(tilt.y);
-  vec3 U=vec3(cx,0.,-sx),V=vec3(-sx*sy,cy,-cx*sy),W=cross(U,V);
-  vec3 dir=vec3(s,-F),eye=vec3(0.,0.,F);
-  float slope=dot(dir,W);
-  float t=-dot(eye,W)/slope;
-  vec3 hit=eye+dir*t;
-  vec2 p=vec2(dot(hit,U),dot(hit,V))/R;
-  float px=t/(R*k)*1.2;
-  // how far the ray moves across the plane for each radius it goes down behind it
-  vec2 lean=vec2(dot(dir,U),dot(dir,V))/-slope;
+  // the viewer looks straight down the middle of the lens
+  vec2 p=s/R;
+  float px=1.2/(R*k);
+  vec2 lean=s/F; // how far the ray moves outward for each radius it goes down behind the blades
 
   // the sun stands just inside the rim, up and to the right
   float sa=.86;vec2 sunP=at(sa)*.80;
-  vec3 sun3=(U*sunP.x+V*sunP.y)*R;
-  vec2 sunS=sun3.xy*F/(F-sun3.z);
+  vec2 sunS=sunP*R;
 
   float d=outside(p);
   vec3 c=vec3(0.);float alpha=0.;
 
   if(d<px){
     // through the opening: the edge of the blades, then down the barrel
-    float thick=.055*depth,deep=.62*depth,tube=1.02;
+    float thick=.16*depth,deep=1.5*depth,tube=1.02;
     vec2 back=p+lean*thick;
     float wall=smoothstep(-px,px,outside(back));
     vec2 end=p+lean*deep;
@@ -221,7 +211,7 @@ export function createIris(canvas: HTMLCanvasElement, glow: number[]) {
   const p = gl.getAttribLocation(prog, "p");
   gl.enableVertexAttribArray(p);
   gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-  const u = Object.fromEntries(["size", "k", "hole", "turn", "sun", "depth", "tilt", "glow"].map((n) => [n, gl.getUniformLocation(prog, n)]));
+  const u = Object.fromEntries(["size", "k", "hole", "turn", "sun", "depth", "glow"].map((n) => [n, gl.getUniformLocation(prog, n)]));
   gl.uniform3f(u.glow, glow[0], glow[1], glow[2]);
   return (i: Iris, k: number) => {
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -229,7 +219,6 @@ export function createIris(canvas: HTMLCanvasElement, glow: number[]) {
     gl.uniform1f(u.k, k);
     gl.uniform3f(u.hole, i.cx, i.cy, Math.max(0.5, i.r));
     gl.uniform1f(u.turn, i.turn);
-    gl.uniform2f(u.tilt, i.tiltX, i.tiltY);
     gl.uniform1f(u.sun, i.sun);
     gl.uniform1f(u.depth, i.depth);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

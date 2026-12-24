@@ -42,9 +42,6 @@ export default function Hero({ onOpen }: { onOpen: (id: string) => void }) {
     let h = 0;
     let intro = 0;
     const t0 = performance.now();
-    // the iris leans a little toward the pointer
-    const aim = { x: 0, y: 0 };
-    const lean = { x: 0, y: 0 };
 
     const draw = () => {
       raf = 0;
@@ -56,7 +53,6 @@ export default function Hero({ onOpen }: { onOpen: (id: string) => void }) {
       const cy = h * (phone ? 0.34 : 0.43);
       const start = Math.min(w, h) * (phone ? 0.31 : 0.27) * (1 - Math.pow(1 - intro, 3));
       const r = start + Math.pow(open, 2.2) * Math.hypot(w, h) * 1.15;
-      const reach = r * 1.3; // the near side of the tilted opening stands out past its radius
 
       // photo: starts pushed in with the eye behind the opening, ends as a plain cover fit,
       // and never lets its own edge show inside the opening on the way
@@ -65,22 +61,15 @@ export default function Hero({ onOpen }: { onOpen: (id: string) => void }) {
       const ph = fullH * mix(phone ? 1.1 : 1.3, 1, open);
       const pw = ph * cover.ar;
       const endX = Math.min(0, Math.max(w - fullW, w * 0.5 - EYE.x * fullW));
-      const x = Math.max(w - pw, Math.min(mix(cx - EYE.x * pw, endX, open), Math.max(0, cx - reach)));
-      const y = Math.max(h - ph, Math.min(mix(cy - EYE.y * ph, (h - fullH) * REST, open), Math.max(0, cy - reach)));
+      const x = Math.max(w - pw, Math.min(mix(cx - EYE.x * pw, endX, open), Math.max(0, cx - r)));
+      const y = Math.max(h - ph, Math.min(mix(cy - EYE.y * ph, (h - fullH) * REST, open), Math.max(0, cy - r)));
       im.style.cssText = `width:${pw}px;height:${ph}px;transform:translate3d(${x}px,${y}px,0)`;
       const side = 2 * DETAIL * pw;
       if (fine) fine.style.cssText = `width:${side}px;height:${side}px;transform:translate3d(${x + EYE.x * pw - side / 2}px,${y + EYE.y * ph - side / 2}px,0)`;
 
-      // it starts turned away, swings round as it opens, and faces you squarely by the time you pass through
-      const away = Math.pow(1 - open, 1.4);
-      const swing = Math.pow(1 - intro, 3);
-      lean.x += (aim.x - lean.x) * 0.12;
-      lean.y += (aim.y - lean.y) * 0.12;
       iris!({
         cx, cy, r,
         turn: -0.62 + intro * 0.5 + open * 1.1,
-        tiltX: away * ((phone ? 0.36 : 0.5) + swing * 0.35 + lean.x * 0.1),
-        tiltY: away * (-0.3 - swing * 0.2 + lean.y * 0.08),
         depth: Math.sqrt(1 - open),
         sun: intro * (1 - smooth(clamp((p - 0.3) / 0.3))),
       }, cv.width / w);
@@ -88,7 +77,7 @@ export default function Hero({ onOpen }: { onOpen: (id: string) => void }) {
       el.style.setProperty("--top", String(clamp((p - 0.24) / 0.12)));
       el.style.setProperty("--name", String(1 - clamp((p - 0.12) / 0.3)));
       el.classList.toggle("opened", p > 0.56);
-      if (intro < 1 || (p < 0.6 && Math.abs(aim.x - lean.x) + Math.abs(aim.y - lean.y) > 0.004)) queue();
+      if (intro < 1) queue();
     };
     const queue = () => {
       if (!raf) raf = requestAnimationFrame(draw);
@@ -104,12 +93,6 @@ export default function Hero({ onOpen }: { onOpen: (id: string) => void }) {
       cancelAnimationFrame(raf);
       draw();
     };
-    const point = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") return;
-      aim.x = (e.clientX / w) * 2 - 1;
-      aim.y = (e.clientY / h) * 2 - 1;
-      queue();
-    };
     // browsers may drop the graphics context of a tab left in the background
     const lost = (e: Event) => e.preventDefault();
     const restored = () => {
@@ -120,14 +103,12 @@ export default function Hero({ onOpen }: { onOpen: (id: string) => void }) {
     const ro = new ResizeObserver(resize);
     ro.observe(stick);
     window.addEventListener("scroll", queue, { passive: true });
-    stick.addEventListener("pointermove", point);
     cv.addEventListener("webglcontextlost", lost);
     cv.addEventListener("webglcontextrestored", restored);
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener("scroll", queue);
-      stick.removeEventListener("pointermove", point);
       cv.removeEventListener("webglcontextlost", lost);
       cv.removeEventListener("webglcontextrestored", restored);
     };
