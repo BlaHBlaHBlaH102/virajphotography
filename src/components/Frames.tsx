@@ -1,4 +1,5 @@
 import { CSSProperties, useState } from "react";
+import { usePref } from "../hooks";
 import { DayRow, days, frames, hourOf, Photo, photos, shortDay, src, time } from "../photos";
 
 const FROM = 7;
@@ -7,7 +8,7 @@ const pos = (hour: number) => ((hour - FROM) / (TO - FROM)) * 100;
 const MARKS = [8, 10, 12, 14, 16, 18, 20];
 const label = (h: number) => (h === 12 ? "noon" : `${h % 12} ${h < 12 ? "am" : "pm"}`);
 
-const everyDay = () => new Set(days.map((d) => d.key));
+const everyDay = days.map((d) => d.key);
 
 type RowProps = { d: DayRow; on: Photo | null; open: boolean; onToggle: () => void; onPick: (p: Photo) => void; onOpen: (id: string) => void };
 
@@ -56,12 +57,10 @@ function Row({ d, on, open, onToggle, onPick, onOpen }: RowProps) {
 
 export default function Frames({ onOpen }: { onOpen: (id: string) => void }) {
   const [active, setActive] = useState<Photo>(photos.find((p) => p.id === "5553") ?? photos[0]);
-  const [open, setOpen] = useState<Set<string>>(everyDay);
-  const all = open.size === days.length;
+  const [open, setOpen] = usePref<string[]>("days", [], Array.isArray);
+  const all = everyDay.every((d) => open.includes(d));
   const toggle = (key: string) => {
-    const next = new Set(open);
-    if (!next.delete(key)) next.add(key);
-    setOpen(next);
+    setOpen(open.includes(key) ? open.filter((d) => d !== key) : [...open, key]);
   };
   const trips = [...new Set(days.map((d) => d.trip))];
   return (
@@ -70,9 +69,9 @@ export default function Frames({ onOpen }: { onOpen: (id: string) => void }) {
         <h2 className="display-xl">Every frame</h2>
         <div>
           <p className="lede">
-            All {frames.length.toLocaleString("en-US")} of them, day by day, with a line for each at the local time it was taken. Press a date to fold that day away.
+            All {frames.length.toLocaleString("en-US")} of them, each a line at the local time it was taken. Press a date to see that day in full.
           </p>
-          <button className="link" onClick={() => setOpen(all ? new Set() : everyDay())}>{all ? "Close every day" : "Open every day"}</button>
+          <button className="link" onClick={() => setOpen(all ? [] : everyDay)}>{all ? "Close every day" : "Open every day"}</button>
         </div>
       </div>
       <div className="wrap frames-grid">
@@ -86,7 +85,7 @@ export default function Frames({ onOpen }: { onOpen: (id: string) => void }) {
             <div className="trip" key={t}>
               <h3>{t}</h3>
               {days.filter((d) => d.trip === t).map((d) => (
-                <Row key={d.key} d={d} on={active} open={open.has(d.key)} onToggle={() => toggle(d.key)} onPick={setActive} onOpen={onOpen} />
+                <Row key={d.key} d={d} on={active} open={open.includes(d.key)} onToggle={() => toggle(d.key)} onPick={setActive} onOpen={onOpen} />
               ))}
             </div>
           ))}

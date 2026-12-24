@@ -13,6 +13,27 @@ export function useReducedMotion() {
   return on;
 }
 
+/** State that survives a reload. Anything saved that no longer makes sense falls back to the default. */
+export function usePref<T>(name: string, initial: T, valid: (v: T) => boolean = (v) => typeof v === typeof initial) {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(name) ?? "null");
+      return saved !== null && valid(saved) ? saved : initial;
+    } catch {
+      return initial;
+    }
+  });
+  const save = useCallback((next: T) => {
+    setValue(next);
+    try {
+      localStorage.setItem(name, JSON.stringify(next));
+    } catch {
+      /* private mode */
+    }
+  }, [name]);
+  return [value, save] as const;
+}
+
 export function useSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });

@@ -123,7 +123,9 @@ export default function Hero({ onOpen }: { onOpen: (id: string) => void }) {
       const dpr = Math.min(2, devicePixelRatio || 1);
       cv.width = w * dpr;
       cv.height = h * dpr;
-      queue();
+      // resizing wipes the canvas, so redraw now: waiting a frame would flash the bare photo
+      cancelAnimationFrame(raf);
+      draw();
     };
     resize();
     const ro = new ResizeObserver(resize);

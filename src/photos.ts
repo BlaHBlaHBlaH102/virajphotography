@@ -23,6 +23,9 @@ export type Photo = {
   shutter?: string;
   iso?: number;
   lens?: string;
+  /** Exposure compensation, in thirds of a stop. */
+  ev?: number;
+  flash?: number;
   camera?: string;
   /** In a chapter and the rearranging field, not only in the full archive. */
   featured: boolean;
@@ -42,11 +45,11 @@ export const photos: Photo[] = (manifest as Raw[]).map(({ t, ...p }) => ({
 }));
 
 const shootOf = (id: string) => shoots.find((s) => +id >= s.from && +id <= s.to)!.id as SetId;
-type Row = [id: string, t: string, w: number, h: number, color: string, mm: number, f: number, shutter: string, iso: number, lens: string, hue: number, chroma: number, light: number];
+type Row = [id: string, t: string, w: number, h: number, color: string, mm: number, f: number, shutter: string, iso: number, lens: string, hue: number, chroma: number, light: number, ev: number, flash: number];
 
 /** The frames outside the chapters, in the order of the tiles in sheet.webp. */
-export const archive: Photo[] = (rows as unknown as Row[]).map(([id, t, w, h, color, mm, f, shutter, iso, lens, hue, chroma, light]) => ({
-  id, w, h, mm, f, shutter, iso, lens, hue, chroma, light,
+export const archive: Photo[] = (rows as unknown as Row[]).map(([id, t, w, h, color, mm, f, shutter, iso, lens, hue, chroma, light, ev, flash]) => ({
+  id, w, h, mm, f, shutter, iso, lens, hue, chroma, light, ev, flash,
   title: `Frame ${id}`,
   set: shootOf(id),
   ar: w / h,

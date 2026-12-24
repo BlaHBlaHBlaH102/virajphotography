@@ -4,6 +4,8 @@
 @font-face{font-family:"HNLT Cn";src:url(/fonts/HN-BdCn.woff2) format("woff2");font-weight:700;font-display:swap}
 @font-face{font-family:"HNLT Cn";src:url(/fonts/HN-XBlkCn.woff2) format("woff2");font-weight:950;font-display:swap}
 @font-face{font-family:"HNLT Ex";src:url(/fonts/HN-MdEx.woff2) format("woff2");font-weight:500;font-display:swap}
+/* 7-Segment by torinak.com, SIL Open Font License */
+@font-face{font-family:"Segment7";src:url(/fonts/7segment.woff) format("woff");font-display:block}
 @font-face{font-family:"Minion";src:url(/fonts/MP-Regular.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"Minion Display";src:url(/fonts/MD-Italic.woff2) format("woff2");font-weight:400;font-style:italic;font-display:swap}
 
@@ -84,6 +86,16 @@ h1,h2,h3,p,figure{margin:0}
 .archive{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .zoom{position:absolute;z-index:2;pointer-events:none;box-shadow:0 10px 40px rgba(0,0,0,.55)}
 .zoom img{display:block;width:100%;height:100%}
+.stage.stage-lens{height:clamp(720px,calc(100vh - 150px),1000px)}
+/* photos can pass over the ring, but the pointer reaches it */
+.stage-lens .world{pointer-events:none}
+.stage-lens .tile{pointer-events:auto}
+.lens{position:absolute;left:0;bottom:30px;cursor:ew-resize;touch-action:pan-y;animation:fade .5s ease-out}
+.lens canvas{display:block}
+.lens input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
+.lens:has(input:focus-visible){outline:2px solid var(--hl);outline-offset:3px}
+.lens-mm{margin-top:14px;text-align:center;font-family:var(--cn);font-weight:700;font-size:24px;line-height:1;white-space:nowrap}
+.lens-mm b{font-weight:950;font-size:64px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .stage-sphere{cursor:grab;touch-action:pan-y}
 .stage-sphere:active{cursor:grabbing}
 .world{position:absolute;inset:0;transform-style:preserve-3d}
@@ -149,12 +161,31 @@ h1,h2,h3,p,figure{margin:0}
 
 /* Open photo: always on black, so the photo is judged the same in both themes */
 .box{outline:0;border:0;padding:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;background:#0A0A0B;color:#F2EDE1}
-.box[open]{display:grid;grid-template-rows:minmax(0,1fr) auto}
+.box[open]{display:grid;grid-template-rows:minmax(0,1fr) auto auto}
 .box::backdrop{background:#0A0A0B}
-.box-photo{display:grid;place-items:center;min-height:0;min-width:0;padding:clamp(8px,2vw,24px) clamp(0px,2vw,24px) 0;touch-action:pan-y pinch-zoom}
+.box-photo{position:relative;display:grid;place-items:center;min-height:0;min-width:0;padding:clamp(8px,2vw,24px) clamp(0px,2vw,24px) 0;touch-action:pan-y pinch-zoom}
 .box-photo img{width:auto;height:auto;max-width:100%;max-height:100%;min-height:0;animation:fade .35s ease-out}
+/* the camera's viewfinder: focus points over the photo, readout under the text */
+.af{position:absolute;pointer-events:none;fill:none;stroke:#fff;stroke-width:.7;filter:drop-shadow(0 0 .8px #000);opacity:0;animation:af 2.2s ease-out .15s}
+.af .dot{fill:#fff;stroke:none}
+.af g{animation:lock 2.2s linear .15s}
+@keyframes af{0%{opacity:0}10%,65%{opacity:.95}100%{opacity:0}}
+@keyframes lock{0%,28%{stroke:#fff}30%,52%{stroke:#ff3b26;stroke-width:1.3}54%,100%{stroke:#fff}}
+.finder{container-type:inline-size;background:#000;border-top:1px solid #242426;padding:0 var(--pad)}
+.finder-row{--u:min(1cqw,7.2px);display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*1.7);height:calc(var(--u)*7.6);min-height:34px;--lit:#eef3e6;--off:#262825;color:var(--off);fill:var(--off)}
+.finder .on,.finder b.on{fill:var(--lit);color:var(--lit)}
+.seg{position:relative;font:calc(var(--u)*5.2)/1 Segment7,monospace;color:var(--off);text-align:right}
+.seg::before{content:attr(data-blank)}
+.seg>span{position:absolute;right:0;top:0;color:var(--lit);text-shadow:0 0 5px rgba(225,240,210,.35)}
+.finder svg{flex:none;height:calc(var(--u)*3.9);overflow:visible}
+.finder .line,.finder .fine{fill:none;stroke:var(--off);stroke-width:2.4}
+.finder .fine{stroke-width:1.5}
+.finder .fine.on{fill:none;stroke:var(--lit)}
+.finder .hole{fill:none;stroke:#000;stroke-width:1.3}
+.finder text{font:700 11px var(--sans);text-anchor:middle}
+.tags{display:grid;font:700 calc(var(--u)*1.75)/1.12 var(--sans)}
 @keyframes fade{from{opacity:0}}
-.box-bar{display:flex;align-items:center;gap:16px 36px;padding:14px var(--pad) 18px;font-weight:400;font-size:15px;line-height:1.4}
+.box-bar{display:flex;align-items:center;gap:16px 36px;padding:14px var(--pad) 10px;font-weight:400;font-size:15px;line-height:1.4}
 .box-text{min-height:4.5em;white-space:pre-wrap}
 .box-text h2{font-family:var(--cn);font-weight:700;font-size:22px;line-height:1.2}
 .box-text p{color:#c9c4b9}
@@ -188,6 +219,10 @@ h1,h2,h3,p,figure{margin:0}
   .stage{height:min(58vh,430px)}
   .stage:not(.stage-sphere){height:1500px}
   .stage-color{height:1000px!important}
+  .stage.stage-lens{height:1740px}
+  .lens{top:0;bottom:auto}
+  .lens-mm{position:absolute;left:calc(100% + 18px);top:50%;margin:0;transform:translateY(-50%);text-align:left}
+  .lens-mm b{display:block;font-size:72px}
   .bar-label{font-size:12px}
   .rows-wrap{padding:0}
   .shot figcaption{padding-left:var(--pad);padding-right:var(--pad)}

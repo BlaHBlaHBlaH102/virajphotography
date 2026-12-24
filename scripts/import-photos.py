@@ -72,6 +72,10 @@ def exif_info(im):
         info["shutter"] = f"1/{round(1 / t)}" if t < 1 else f"{float(t):g}"
     if ex.get(34855) and "f" in info:
         info["iso"] = int(ex[34855])
+    if "f" in info and ex.get(37380):
+        info["ev"] = round(float(ex[37380]) * 3)  # thirds of a stop
+    if (ex.get(37385) or 0) & 1:
+        info["flash"] = 1
     if ex.get(42036):
         info["lens"] = LENSES.get(ex[42036], ex[42036])
     if top.get(272):
@@ -132,7 +136,7 @@ def convert(item):
     if featured:
         return frame, {"id": frame, "t": t, "w": w, "h": h, "palette": palette, "hue": hue, "chroma": chroma, "light": light, **info}
     lens = info.get("lens")
-    row = [frame, t, w, h, palette[0], info.get("mm", 0), info.get("f", 0), info.get("shutter", ""), info.get("iso", 0), lens or "", hue, chroma, light]
+    row = [frame, t, w, h, palette[0], info.get("mm", 0), info.get("f", 0), info.get("shutter", ""), info.get("iso", 0), lens or "", hue, chroma, light, info.get("ev", 0), info.get("flash", 0)]
     return frame, row
 
 

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useReducedMotion, useSize } from "../hooks";
+import { usePref, useReducedMotion, useSize } from "../hooks";
 import Archive from "./Archive";
+import Lens from "./Lens";
+import { MARKS, TALL, TELE } from "./lensArt";
 import { archive, frames, hourOf, Photo, photos, day, dayKey, shortDay, src } from "../photos";
 
 const MODES = [
@@ -135,17 +137,34 @@ const byHour = [...group((p) => String(Math.floor(hourOf(p.at))), [...frames].so
 );
 const recorded = frames.filter((p) => p.mm);
 const byLens: Group[] = [
-  { label: "Under 100 mm", items: recorded.filter((p) => p.mm! < 100) },
-  { label: "100-299", items: recorded.filter((p) => p.mm! >= 100 && p.mm! < 300) },
-  { label: "300-599", items: recorded.filter((p) => p.mm! >= 300 && p.mm! < 600) },
-  { label: "600 mm", items: recorded.filter((p) => p.mm! >= 600) },
+  // the numbers on the zoom ring
+  ...MARKS.map((mm, i) => ({
+    label: MARKS[i + 1] ? `${mm}-${MARKS[i + 1] - 1}` : `${mm} mm`,
+    items: recorded.filter((p) => p.mm! >= mm && p.mm! < (MARKS[i + 1] ?? Infinity)).sort((a, b) => a.mm! - b.mm!),
+  })),
   { label: "Not recorded", items: frames.filter((p) => !p.mm) },
 ].filter((g) => g.items.length);
+const STOPS = [...new Set(recorded.map((p) => p.mm!))].sort((a, b) => a - b);
 const GRAY = 0.055;
 const byColor = [
   ...frames.filter((p) => p.chroma >= GRAY).sort((a, b) => a.hue - b.hue || a.light - b.light),
   ...frames.filter((p) => p.chroma < GRAY).sort((a, b) => a.light - b.light),
 ];
+/** The ring sits beside the bars, or above them on a phone. */
+function lensPlan(w: number, h: number) {
+  const phone = w < 700;
+  const radius = phone ? 90 : 140;
+  const box = { w: Math.round(radius * 2.2), h: Math.round(radius * TALL) };
+  return { radius, box, left: phone ? 0 : box.w + 44, top: phone ? box.h + 26 : 0 };
+}
+function lensBars(w: number, h: number): Layout {
+  const { left, top } = lensPlan(w, h);
+  const l = (w < 700 ? sideBars : bars)(byLens, w - left, h - top);
+  return {
+    spots: new Map([...l.spots].map(([id, s]) => [id, { ...s, x: s.x + left, y: s.y + top }])),
+    labels: l.labels.map((t) => ({ ...t, x: t.x + left, y: t.y + top })),
+  };
+}
 const busiest = byHour.reduce((a, b) => (b.items.length > a.items.length ? b : a));
 
 const NOTES: Record<Mode, string> = {
@@ -153,24 +172,42 @@ const NOTES: Record<Mode, string> = {
   day: `${frames.length.toLocaleString("en-US")} photos from ${byDay.length} days of shooting.`,
   hour: `Local time of day. The busiest hour is ${clock(busiest.hour)}, with ${busiest.items.length} photos.`,
   color: "Sorted by the strongest color in each frame, with the grays at the end.",
-  lens: `${recorded.filter((p) => p.mm! >= 600).length} of the ${recorded.length.toLocaleString("en-US")} photos with a recorded focal length were taken at 600 mm.`,
+  lens: `The ring turns from 17 to 600 mm and each photo appears at the length it was shot at. Drag the ring to turn it yourself. `
+    + `${recorded.filter((p) => p.mm! >= 600).length} of the ${recorded.length.toLocaleString("en-US")} photos with a recorded focal length were taken at 600 mm.`,
 };
 
 export default function Field({ onOpen }: { onOpen: (id: string, every: boolean) => void }) {
   const still = useReducedMotion();
-  const [mode, setMode] = useState<Mode>("sphere");
-  const [spin, setSpin] = useState(true);
+  const [mode, setMode] = usePref<Mode>("arrange", "sphere", (v) => MODES.some(([id]) => id === v));
+  const [spin, setSpin] = usePref("spin", true);
   const [hover, setHover] = useState<Photo | null>(null);
   const [stage, { w, h }] = useSize<HTMLDivElement>();
   const world = useRef<HTMLDivElement>(null);
   const rot = useRef({ x: -8, y: 0, vx: 0, vy: 0, drag: false, moved: 0, hold: false });
 
-  const layout = useMemo<Layout>(() => {
+  const [reach, setReach] = useState(0); // the longest focal length the ring has passed
+  const [turn, setTurn] = useState(0);
+
+  const arranged = useMemo<Layout>(() => {
     if (!w) return { spots: new Map(), labels: [] };
     if (mode === "sphere") return sphere(w, h);
     if (mode === "color") return block(byColor, w, h);
-    return (w < 700 ? sideBars : bars)(mode === "day" ? byDay : mode === "hour" ? byHour : byLens, w, h);
+    if (mode === "lens") return lensBars(w, h);
+    return (w < 700 ? sideBars : bars)(mode === "day" ? byDay : byHour, w, h);
   }, [mode, w, h]);
+
+  const plan = useMemo(() => (mode === "lens" && w ? lensPlan(w, h) : null), [mode, w, h]);
+  // photos the ring has not reached yet stay shrunk to nothing where they belong
+  const layout = useMemo<Layout>(() => {
+    if (!plan || reach >= TELE) return arranged;
+    const spots = new Map(arranged.spots);
+    for (const p of frames) {
+      const mm = p.mm || TELE;
+      if (mm > reach) spots.set(p.id, { ...spots.get(p.id)!, s: 0 });
+    }
+    return { spots, labels: arranged.labels };
+  }, [arranged, plan, reach]);
+  const passed = (mm: number) => setReach(STOPS.filter((s) => s <= mm).pop() ?? 0);
 
   // turn the globe while it is on screen; the flat layouts settle back to face the viewer
   useEffect(() => {
@@ -233,7 +270,7 @@ export default function Field({ onOpen }: { onOpen: (id: string, every: boolean)
     const y = e.clientY - box.top;
     return archive.find((p) => {
       const s = layout.spots.get(p.id);
-      if (!s) return false;
+      if (!s || s.s < 0.01) return false;
       const half = (BASE * s.s + GAP) / 2;
       return Math.abs(x - s.x) <= half && Math.abs(y - s.y) <= half / p.ar;
     }) ?? null;
@@ -261,7 +298,10 @@ export default function Field({ onOpen }: { onOpen: (id: string, every: boolean)
         <div>
           <div className="modes" role="group" aria-label="Arrange the photos by">
             {MODES.map(([id, label]) => (
-              <button key={id} aria-pressed={mode === id} onClick={() => setMode(id)}>{label}</button>
+              <button key={id} aria-pressed={mode === id} onClick={() => {
+                if (id === "lens" && mode !== "lens") setReach(0);
+                setMode(id);
+              }}>{label}</button>
             ))}
           </div>
           <p className="field-note" aria-live="polite">{NOTES[mode]}</p>
@@ -306,6 +346,7 @@ export default function Field({ onOpen }: { onOpen: (id: string, every: boolean)
             setHover(null);
           }}
         >
+          {plan && <Lens w={plan.box.w} h={plan.box.h} radius={plan.radius} still={still} turn={turn} onReach={passed} />}
           <Archive spots={flatMode ? layout.spots : null} w={w} h={h} still={still} />
           <div className="world" ref={world}>
             {w > 0 && photos.map((p, i) => {
@@ -349,7 +390,8 @@ export default function Field({ onOpen }: { onOpen: (id: string, every: boolean)
           {zoom && <span className="zoom" style={zoom}><img key={hover!.id} src={src(hover!, "s")} alt="" /></span>}
         </div>
         <div className="field-foot">
-          <span>{hover ? (hover.featured ? hover.title : `${hover.title}, ${day(hover.at)}`) : ""}</span>
+          <span>{hover ? (hover.featured ? hover.title : `${hover.title}, ${day(hover.at)}`) + (mode === "lens" && hover.mm ? `, ${hover.mm} mm` : "") : ""}</span>
+          {mode === "lens" && !still && <button className="link" onClick={() => { setReach(0); setTurn(turn + 1); }}>Turn it again</button>}
           {mode === "sphere" && !still && <button className="link" onClick={() => setSpin(!spin)}>{spin ? "Stop turning" : "Keep turning"}</button>}
         </div>
       </div>

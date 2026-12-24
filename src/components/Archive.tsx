@@ -13,6 +13,7 @@ const N = 4; // x, y, width, opacity
 export default function Archive({ spots, w, h, still }: { spots: Map<string, Spot> | null; w: number; h: number; still: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const now = useRef<Float32Array | null>(null);
+  const goal = useRef<{ from: Float32Array; to: Float32Array; t0: Float64Array } | null>(null);
   const sheet = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
@@ -24,11 +25,17 @@ export default function Archive({ spots, w, h, still }: { spots: Map<string, Spo
     cv.height = Math.round(h * k);
 
     const at = (now.current ??= new Float32Array(archive.length * N).map((_, i) => [w / 2, h / 2, 0, 0][i % N]));
-    const from = at.slice();
-    const to = new Float32Array(at.length);
+    const { from, to, t0 } = (goal.current ??= { from: at.slice(), to: at.slice(), t0: new Float64Array(archive.length) });
+    const start = performance.now();
     archive.forEach((p, i) => {
       const s = spots?.get(p.id);
-      to.set(s ? [s.x, s.y, BASE * s.s, 1] : [w / 2, h / 2, 0, 0], i * N);
+      const next = s ? [s.x, s.y, BASE * s.s, 1] : [w / 2, h / 2, 0, 0];
+      const j = i * N;
+      // a photo already on its way keeps going; only a new destination starts a new move
+      if (next.every((v, n) => Math.abs(v - to[j + n]) < 0.01)) return;
+      from.set(at.subarray(j, j + N), j);
+      to.set(next, j);
+      t0[i] = start + (i % 24) * 9;
     });
 
     const draw = () => {
@@ -52,16 +59,16 @@ export default function Archive({ spots, w, h, still }: { spots: Map<string, Spo
     };
 
     let raf = 0;
-    const t0 = performance.now();
     const tick = (t: number) => {
-      const ms = still ? Infinity : t - t0;
+      let moving = false;
       for (let i = 0; i < archive.length; i++) {
-        const p = Math.min(1, Math.max(0, (ms - (i % 24) * 9) / MOVE));
+        const p = still ? 1 : Math.min(1, Math.max(0, (t - t0[i]) / MOVE));
+        if (p < 1) moving = true;
         const e = 1 - Math.pow(1 - p, 4);
         for (let j = i * N; j < i * N + N; j++) at[j] = from[j] + (to[j] - from[j]) * e;
       }
       draw();
-      if (ms < MOVE + 24 * 9) raf = requestAnimationFrame(tick);
+      if (moving) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
 

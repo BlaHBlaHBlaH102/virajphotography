@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { byId, day, frames, photos, settings, src, srcSet, time } from "../photos";
+import Viewfinder, { FocusScreen } from "./Viewfinder";
 
 export default function Lightbox({ id, all, onGo, onClose }: { id: string; all: boolean; onGo: (id: string) => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -64,6 +65,7 @@ export default function Lightbox({ id, all, onGo, onClose }: { id: string; all: 
         }}
       >
         <img key={p.id} src={src(p, "l")} srcSet={srcSet(p)} sizes="100vw" width={p.w} height={p.h} alt={p.title} draggable={false} style={{ backgroundColor: p.palette[0] }} />
+        <FocusScreen key={`af${p.id}`} p={p} />
       </div>
       <div className="box-bar">
         <div className="box-text">
@@ -79,6 +81,7 @@ export default function Lightbox({ id, all, onGo, onClose }: { id: string; all: 
           <button onClick={onClose}>Close</button>
         </div>
       </div>
+      <Viewfinder p={p} />
     </dialog>
   );
 }

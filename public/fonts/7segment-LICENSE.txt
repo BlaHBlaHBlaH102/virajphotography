@@ -1,0 +1,2 @@
+7-Segment font by ~jb, https://torinak.com/font/7-segment
+Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
