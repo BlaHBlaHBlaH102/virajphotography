@@ -223,5 +223,6 @@
   "8819": {"set": "city", "title": "South tower"},
   "8833": {"set": "city", "title": "Tower from the roadway"},
   "8859": {"set": "city", "title": "Sailboats past the island"},
-  "8870": {"set": "city", "title": "San Francisco under a cloud bank"}
+  "8870": {"set": "city", "title": "San Francisco under a cloud bank"},
+  "8879": {"set": "city", "title": "Golden Gate, head on"}
 }

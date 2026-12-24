@@ -61,8 +61,10 @@ h1,h2,h3,p,figure{margin:0}
 /* Opening scene */
 .hero{height:280vh;position:relative;--open:0;--name:1;color:#F2EDE1}
 .hero-stick{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;background:#0c0c0d}
-.hero-stick>img{position:absolute;left:0;top:0;max-width:none;object-fit:cover;width:100%;height:100%;object-position:38% 20%}
+.hero-stick>img{position:absolute;left:0;top:0;max-width:none;object-fit:cover;width:100%;height:100%;object-position:49% 35%}
 .hero-stick>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+/* keeps the menu readable over a bright sky */
+.hero-stick::after{content:"";position:absolute;inset:0 0 auto;height:150px;background:linear-gradient(rgba(0,0,0,.62),rgba(0,0,0,.3) 45%,transparent);opacity:var(--top,1);pointer-events:none}
 .hero-name{position:absolute;left:var(--pad);bottom:clamp(76px,9vh,96px);opacity:var(--name);transform:translateY(calc((1 - var(--name))*-60px));pointer-events:none}
 .hero-name svg{display:block;width:min(48vw,108vh);height:auto}
 .hero-cue{position:absolute;right:var(--pad);bottom:28px;font-size:15px;font-weight:400;opacity:var(--name)}
@@ -71,6 +73,8 @@ h1,h2,h3,p,figure{margin:0}
 .opened .hero-cap{visibility:visible}
 .hero-still{height:100vh;height:100svh}
 .hero-still .hero-cue{display:none}
+.hero-name,.hero-cap,.hero-cue{z-index:1}
+.hero-still .hero-stick::after{height:100%;background:linear-gradient(rgba(0,0,0,.62),transparent 150px),linear-gradient(to top right,rgba(0,0,0,.85),rgba(0,0,0,.6) 35%,transparent 65%)}
 .hero-still .hero-name{bottom:150px;text-shadow:0 2px 30px rgba(0,0,0,.5)}
 
 /* Rearranging field */
