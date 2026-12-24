@@ -1,0 +1,11 @@
+[
+  { "id": "birds", "from": 3371, "to": 3491, "clock": 0 },
+  { "id": "moon", "from": 4345, "to": 4352, "clock": 0 },
+  { "id": "serengeti", "from": 4541, "to": 5443, "clock": 7 },
+  { "id": "ngorongoro", "from": 5445, "to": 5576, "clock": 7, "fix": { "5542": "2025-07-04T16:51:51" } },
+  { "id": "tarangire", "from": 5579, "to": 5672, "clock": 7 },
+  { "id": "bridge", "from": 7821, "to": 7966, "clock": -3 },
+  { "id": "coast", "from": 7967, "to": 8326, "clock": -3 },
+  { "id": "yosemite", "from": 8327, "to": 8705, "clock": -3 },
+  { "id": "city", "from": 8706, "to": 8889, "clock": -3 }
+]
