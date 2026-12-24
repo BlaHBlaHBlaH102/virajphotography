@@ -1,6 +1,7 @@
-import { CSSProperties, useState } from "react";
-import { usePref } from "../hooks";
-import { DayRow, days, frames, hourOf, Photo, photos, shortDay, src, time } from "../photos";
+import { useMemo, useState } from "react";
+import { usePref, useSize } from "../hooks";
+import { DayRow, days, frames, hourOf, Photo, photos, shortDay, src, srcSet, time } from "../photos";
+import { tile } from "../tiling";
 
 const FROM = 7;
 const TO = 22;
@@ -9,6 +10,45 @@ const MARKS = [8, 10, 12, 14, 16, 18, 20];
 const label = (h: number) => (h === 12 ? "noon" : `${h % 12} ${h < 12 ? "am" : "pm"}`);
 
 const everyDay = days.map((d) => d.key);
+
+/** Every photo from one day, with some of the featured ones larger. */
+function Sheet({ items, onPick, onOpen }: { items: Photo[]; onPick: (p: Photo) => void; onOpen: (id: string) => void }) {
+  const [box, { w }] = useSize<HTMLDivElement>();
+  const row = w < 640 ? 74 : 100;
+  const blocks = useMemo(() => tile(items, {
+    width: w, gap: 4, row, block: row * 2.3, most: Math.max(3, Math.ceil(w / row)), narrow: 34, tallest: row * 1.35, star: (p) => p.featured,
+  }), [items, w, row]);
+  return (
+    <div className="sheet" ref={box}>
+      {blocks.map(({ cols }) => (
+        <div key={cols[0][0][0].p.id}>
+          {cols.map((lines) => (
+            <div className="stack" key={lines[0][0].p.id}>
+              {lines.map((line) => (
+                <div key={line[0].p.id}>
+                  {line.map(({ p, w, h }) => (
+                    <button
+                      key={p.id}
+                      onClick={() => onOpen(p.id)}
+                      onPointerEnter={() => onPick(p)}
+                      onFocus={() => onPick(p)}
+                      style={{ width: w - 0.01, height: h, backgroundColor: p.palette[0] }}
+                    >
+                      <img
+                        src={src(p, "s")} srcSet={h > row * 1.5 ? srcSet(p) : undefined} sizes={`${Math.round(w)}px`}
+                        alt={p.featured ? p.title : `${p.title}, ${time(p.at)}`} loading="lazy" decoding="async"
+                      />
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 type RowProps = { d: DayRow; on: Photo | null; open: boolean; onToggle: () => void; onPick: (p: Photo) => void; onOpen: (id: string) => void };
 
@@ -36,21 +76,7 @@ function Row({ d, on, open, onToggle, onPick, onOpen }: RowProps) {
         </div>
         <span>{d.items.length}</span>
       </div>
-      {open && (
-        <div className="sheet">
-          {d.items.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => onOpen(p.id)}
-              onPointerEnter={() => onPick(p)}
-              onFocus={() => onPick(p)}
-              style={{ "--ar": p.ar, backgroundColor: p.palette[0] } as CSSProperties}
-            >
-              <img src={src(p, "s")} alt={p.featured ? p.title : `${p.title}, ${time(p.at)}`} loading="lazy" decoding="async" />
-            </button>
-          ))}
-        </div>
-      )}
+      {open && <Sheet items={d.items} onPick={onPick} onOpen={onOpen} />}
     </div>
   );
 }

@@ -1,31 +1,9 @@
-import { CSSProperties } from "react";
+import { CSSProperties, useMemo } from "react";
 import { useSize } from "../hooks";
 import { byId, Chapter, chapters, day, Photo, photos, settings, src, srcSet, time } from "../photos";
+import { tile } from "../tiling";
 
-/** Split photos, in order, into rows whose heights come out as even as possible. */
-function rowsOf(items: Photo[], width: number, gap: number) {
-  if (!width) return [];
-  const target = width < 640 ? width / 1.5 : Math.min(430, width / 2.7);
-  const n = items.length;
-  const cost = Array(n + 1).fill(Infinity);
-  const from = Array(n + 1).fill(0);
-  cost[0] = 0;
-  for (let end = 1; end <= n; end++) {
-    let sum = 0;
-    for (let start = end - 1; start >= 0 && end - start <= 5; start--) {
-      sum += items[start].ar;
-      const h = (width - gap * (end - start - 1)) / sum;
-      const c = cost[start] + Math.pow(Math.log(h / target), 2);
-      if (c < cost[end]) [cost[end], from[end]] = [c, start];
-    }
-  }
-  const rows: { items: Photo[]; h: number }[] = [];
-  for (let end = n; end > 0; end = from[end]) {
-    const row = items.slice(from[end], end);
-    rows.unshift({ items: row, h: (width - gap * (row.length - 1)) / row.reduce((s, p) => s + p.ar, 0) });
-  }
-  return rows;
-}
+const CAPTION = 64; // height of a caption in a mixed block, as in the stylesheet
 
 function Shot({ p, onOpen, sizes, style }: { p: Photo; onOpen: (id: string) => void; sizes: string; style?: CSSProperties }) {
   return (
@@ -35,7 +13,7 @@ function Shot({ p, onOpen, sizes, style }: { p: Photo; onOpen: (id: string) => v
       </button>
       <figcaption>
         <b>{p.title}</b>
-        <span>{settings(p).join("  ") || `${day(p.at)}, ${time(p.at)}`}</span>
+        <span>{settings(p).map((s) => s.replace(" ", "\u00a0")).join("  ") || `${day(p.at)}, ${time(p.at)}`}</span>
       </figcaption>
     </figure>
   );
@@ -43,9 +21,19 @@ function Shot({ p, onOpen, sizes, style }: { p: Photo; onOpen: (id: string) => v
 
 function ChapterView({ c, onOpen }: { c: Chapter; onOpen: (id: string) => void }) {
   const lead = byId.get(c.lead)!;
-  const rest = photos.filter((p) => p.set === c.id && p !== lead);
   const [box, { w }] = useSize<HTMLDivElement>();
-  const gap = w < 640 ? 10 : 16;
+  const phone = w < 640;
+  const gap = phone ? 10 : 16;
+  const tiles = useMemo(() => tile(photos.filter((p) => p.set === c.id && p.id !== c.lead), {
+    width: w,
+    gap,
+    // phones have no room for captions beside a large photo, so there the rows alternate instead
+    row: phone ? [w / 1.4, w / 2.9] : w / 3.6,
+    block: w < 860 ? 0 : w * 0.44,
+    caption: CAPTION,
+    most: phone ? 2 : 5,
+    narrow: 212,
+  }), [c, w, gap, phone]);
   return (
     <article className="chapter" id={c.id}>
       <header className="wrap head">
@@ -60,10 +48,16 @@ function ChapterView({ c, onOpen }: { c: Chapter; onOpen: (id: string) => void }
       </div>
       <div className="rows-wrap">
         <div className="rows" ref={box} style={{ gap }}>
-          {rowsOf(rest, w, gap).map((row) => (
-            <div className="row" key={row.items[0].id} style={{ gap }}>
-              {row.items.map((p) => (
-                <Shot key={p.id} p={p} onOpen={onOpen} sizes={`${Math.round(row.h * p.ar)}px`} style={{ width: row.h * p.ar - 0.01 }} />
+          {tiles.map(({ cols, mixed }) => (
+            <div className={mixed ? "row mixed" : "row"} key={cols[0][0][0].p.id} style={{ gap }}>
+              {cols.map((lines) => (
+                <div className="stack" key={lines[0][0].p.id} style={{ gap }}>
+                  {lines.map((line) => (
+                    <div className="row" key={line[0].p.id} style={{ gap }}>
+                      {line.map(({ p, w }) => <Shot key={p.id} p={p} onOpen={onOpen} sizes={`${Math.round(w)}px`} style={{ width: w - 0.01 }} />)}
+                    </div>
+                  ))}
+                </div>
               ))}
             </div>
           ))}
