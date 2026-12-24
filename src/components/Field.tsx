@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePref, useReducedMotion, useSize } from "../hooks";
 import Archive from "./Archive";
-import Lens from "./Lens";
-import { MARKS, TALL, TELE } from "./lensArt";
 import { archive, frames, hourOf, Photo, photos, day, dayKey, shortDay, src } from "../photos";
 
 const MODES = [
@@ -15,7 +13,9 @@ const MODES = [
 type Mode = (typeof MODES)[number][0];
 export type Spot = { x: number; y: number; s: number; lon: number; lat: number; z: number };
 type Label = { text: string; x: number; y: number; w: number; side?: boolean };
-type Layout = { spots: Map<string, Spot>; labels: Label[] };
+/** `long` is the length of a layout wider than the stage, and `starts` where each photo begins along it. */
+type Layout = { spots: Map<string, Spot>; labels: Label[]; long?: number; starts?: Map<string, number> };
+export type Pan = { x: number; aim: number; raf: number; draw: (() => void) | null };
 type Group = { label: string; items: Photo[] };
 
 export const BASE = 180; // tile width before scaling; matches .tile in the stylesheet
@@ -100,6 +100,24 @@ function block(items: Photo[], w: number, h: number): Layout {
   return { spots, labels: [] };
 }
 
+/** One long row, several photos high, that runs off the side. Each photo joins whichever line is shortest. */
+function strip(w: number, h: number): Layout {
+  const lines = w < 700 ? 5 : 6;
+  const tall = (h + GAP) / lines - GAP;
+  const ends = Array<number>(lines).fill(0);
+  const spots = new Map<string, Spot>();
+  const starts = new Map<string, number>();
+  for (const p of byFocal) {
+    const x = Math.min(...ends);
+    const line = ends.indexOf(x);
+    const wide = tall * p.ar;
+    starts.set(p.id, x);
+    spots.set(p.id, flat(x + wide / 2, line * (tall + GAP) + tall / 2, wide / BASE));
+    ends[line] = x + wide + GAP;
+  }
+  return { spots, labels: [], starts, long: Math.max(...ends) - GAP };
+}
+
 function sphere(w: number, h: number): Layout {
   // enough rings that 3:2 tiles close up the surface
   const rings = 2 * Math.floor(Math.sqrt(photos.length) / 2) + 1;
@@ -135,44 +153,34 @@ const byDay = [...group((p) => dayKey(p.at), frames)].map(([, items]) => ({ labe
 const byHour = [...group((p) => String(Math.floor(hourOf(p.at))), [...frames].sort((a, b) => hourOf(a.at) - hourOf(b.at)))].map(
   ([h, items]) => ({ label: clock(+h), items, hour: +h })
 );
-const recorded = frames.filter((p) => p.mm);
-const byLens: Group[] = [
-  // the numbers on the zoom ring
-  ...MARKS.map((mm, i) => ({
-    label: MARKS[i + 1] ? `${mm}-${MARKS[i + 1] - 1}` : `${mm} mm`,
-    items: recorded.filter((p) => p.mm! >= mm && p.mm! < (MARKS[i + 1] ?? Infinity)).sort((a, b) => a.mm! - b.mm!),
-  })),
-  { label: "Not recorded", items: frames.filter((p) => !p.mm) },
-].filter((g) => g.items.length);
-const STOPS = [...new Set(recorded.map((p) => p.mm!))].sort((a, b) => a - b);
+const recorded = frames.filter((p) => p.mm).sort((a, b) => a.mm! - b.mm!);
+const byFocal = [...recorded, ...frames.filter((p) => !p.mm)];
+const MARKS = [17, 24, 35, 50, 85, 150, 200, 300, 400, 600];
 const GRAY = 0.055;
 const byColor = [
   ...frames.filter((p) => p.chroma >= GRAY).sort((a, b) => a.hue - b.hue || a.light - b.light),
   ...frames.filter((p) => p.chroma < GRAY).sort((a, b) => a.light - b.light),
 ];
-/** The ring sits beside the bars, or above them on a phone. */
-function lensPlan(w: number, h: number) {
-  const phone = w < 700;
-  const radius = phone ? 90 : 140;
-  const box = { w: Math.round(radius * 2.2), h: Math.round(radius * TALL) };
-  return { radius, box, left: phone ? 0 : box.w + 44, top: phone ? box.h + 26 : 0 };
-}
-function lensBars(w: number, h: number): Layout {
-  const { left, top } = lensPlan(w, h);
-  const l = (w < 700 ? sideBars : bars)(byLens, w - left, h - top);
-  return {
-    spots: new Map([...l.spots].map(([id, s]) => [id, { ...s, x: s.x + left, y: s.y + top }])),
-    labels: l.labels.map((t) => ({ ...t, x: t.x + left, y: t.y + top })),
-  };
-}
 const busiest = byHour.reduce((a, b) => (b.items.length > a.items.length ? b : a));
+
+/** Where each focal length starts along the slider, leaving out any that would run into the one before. */
+function marks({ starts, long }: Layout, w: number) {
+  const all = MARKS.map((mm) => ({ mm, at: starts!.get(recorded.find((p) => p.mm! >= mm)!.id)! / long! }));
+  const last = all[all.length - 1];
+  let end = -1;
+  return all.filter((m) => {
+    if (m !== last && ((m.at - end) * w < 34 || (last.at - m.at) * w < 34)) return false;
+    end = m.at;
+    return true;
+  });
+}
 
 const NOTES: Record<Mode, string> = {
   sphere: "Drag to turn it. Press any photo to open it.",
   day: `${frames.length.toLocaleString("en-US")} photos from ${byDay.length} days of shooting.`,
   hour: `Local time of day. The busiest hour is ${clock(busiest.hour)}, with ${busiest.items.length} photos.`,
   color: "Sorted by the strongest color in each frame, with the grays at the end.",
-  lens: `The ring turns from 17 to 600 mm and each photo appears at the length it was shot at. Drag the ring to turn it yourself. `
+  lens: `Slide from 17 to 600 mm, or drag the photos sideways. `
     + `${recorded.filter((p) => p.mm! >= 600).length} of the ${recorded.length.toLocaleString("en-US")} photos with a recorded focal length were taken at 600 mm.`,
 };
 
@@ -185,29 +193,65 @@ export default function Field({ onOpen }: { onOpen: (id: string, every: boolean)
   const world = useRef<HTMLDivElement>(null);
   const rot = useRef({ x: -8, y: 0, vx: 0, vy: 0, drag: false, moved: 0, hold: false });
 
-  const [reach, setReach] = useState(0); // the longest focal length the ring has passed
-  const [turn, setTurn] = useState(0);
+  const pan = useRef<Pan>({ x: 0, aim: 0, raf: 0, draw: null });
+  const slider = useRef<HTMLInputElement>(null);
+  const readout = useRef<HTMLElement>(null);
 
-  const arranged = useMemo<Layout>(() => {
+  const layout = useMemo<Layout>(() => {
     if (!w) return { spots: new Map(), labels: [] };
     if (mode === "sphere") return sphere(w, h);
     if (mode === "color") return block(byColor, w, h);
-    if (mode === "lens") return lensBars(w, h);
+    if (mode === "lens") return strip(w, h);
     return (w < 700 ? sideBars : bars)(mode === "day" ? byDay : byHour, w, h);
   }, [mode, w, h]);
+  const long = layout.long ?? 0;
+  const far = Math.max(1, long - w);
 
-  const plan = useMemo(() => (mode === "lens" && w ? lensPlan(w, h) : null), [mode, w, h]);
-  // photos the ring has not reached yet stay shrunk to nothing where they belong
-  const layout = useMemo<Layout>(() => {
-    if (!plan || reach >= TELE) return arranged;
-    const spots = new Map(arranged.spots);
-    for (const p of frames) {
-      const mm = p.mm || TELE;
-      if (mm > reach) spots.set(p.id, { ...spots.get(p.id)!, s: 0 });
-    }
-    return { spots, labels: arranged.labels };
-  }, [arranged, plan, reach]);
-  const passed = (mm: number) => setReach(STOPS.filter((s) => s <= mm).pop() ?? 0);
+  /** Puts the row, the slider and the focal length where the pan is now. */
+  const show = () => {
+    const { x } = pan.current;
+    const at = x / far;
+    world.current!.style.transition = "none";
+    world.current!.style.transform = `translateX(${-x}px)`;
+    pan.current.draw?.();
+    // reads the left edge at the start and the right edge at the end, so it runs the whole way from 17 to 600
+    const mm = recorded[Math.max(0, recorded.filter((p) => layout.starts!.get(p.id)! <= at * long + 1).length - 1)].mm!;
+    readout.current!.textContent = String(mm);
+    slider.current!.setAttribute("aria-valuetext", `${mm} mm`);
+    if (document.activeElement !== slider.current || !slider.current!.matches(":active")) slider.current!.value = String(at);
+  };
+  const panTo = (x: number, now = still) => {
+    const p = pan.current;
+    p.aim = Math.max(0, Math.min(far, x));
+    if (now) p.x = p.aim;
+    setHover(null);
+    cancelAnimationFrame(p.raf);
+    let last = performance.now();
+    const step = (t: number) => {
+      const gap = p.aim - p.x;
+      p.x = Math.abs(gap) < 0.5 ? p.aim : p.x + gap * (1 - Math.exp(-Math.max(0, t - last) / 110));
+      last = t;
+      show();
+      if (p.x !== p.aim) p.raf = requestAnimationFrame(step);
+    };
+    p.raf = requestAnimationFrame(step);
+  };
+  useEffect(() => {
+    if (!long) return;
+    const el = stage.current!;
+    panTo(+slider.current!.value * far, true); // after a resize, the same place in the row
+    const wheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      panTo(pan.current.aim + e.deltaX, true);
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", wheel);
+      cancelAnimationFrame(pan.current.raf);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [long, far]);
 
   // turn the globe while it is on screen; the flat layouts settle back to face the viewer
   useEffect(() => {
@@ -266,13 +310,13 @@ export default function Field({ onOpen }: { onOpen: (id: string, every: boolean)
   const under = (e: React.MouseEvent<HTMLElement>) => {
     if (!flatMode || (e.target as Element).closest(".tile")) return null;
     const box = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - box.left;
+    const x = e.clientX - box.left + pan.current.x;
     const y = e.clientY - box.top;
     return archive.find((p) => {
       const s = layout.spots.get(p.id);
       if (!s || s.s < 0.01) return false;
-      const half = (BASE * s.s + GAP) / 2;
-      return Math.abs(x - s.x) <= half && Math.abs(y - s.y) <= half / p.ar;
+      const wide = BASE * s.s;
+      return Math.abs(x - s.x) <= (wide + GAP) / 2 && Math.abs(y - s.y) <= (wide / p.ar + GAP) / 2;
     }) ?? null;
   };
 
@@ -286,7 +330,7 @@ export default function Field({ onOpen }: { onOpen: (id: string, every: boolean)
       width: zw,
       aspectRatio: hover.ar,
       backgroundColor: hover.palette[0],
-      left: Math.max(0, Math.min(w - zw, spot.x - zw / 2)),
+      left: Math.max(0, Math.min(w - zw, spot.x - pan.current.x - zw / 2)),
       top: spot.y - tile - zh > -60 ? spot.y - tile - zh : spot.y + tile,
     };
   }
@@ -298,10 +342,7 @@ export default function Field({ onOpen }: { onOpen: (id: string, every: boolean)
         <div>
           <div className="modes" role="group" aria-label="Arrange the photos by">
             {MODES.map(([id, label]) => (
-              <button key={id} aria-pressed={mode === id} onClick={() => {
-                if (id === "lens" && mode !== "lens") setReach(0);
-                setMode(id);
-              }}>{label}</button>
+              <button key={id} aria-pressed={mode === id} onClick={() => setMode(id)}>{label}</button>
             ))}
           </div>
           <p className="field-note" aria-live="polite">{NOTES[mode]}</p>
@@ -312,18 +353,28 @@ export default function Field({ onOpen }: { onOpen: (id: string, every: boolean)
           ref={stage}
           className={`stage stage-${mode}${flatMode && hover ? " on-photo" : ""}`}
           onClick={(e) => {
-            const p = under(e);
+            if (rot.current.moved > 6 || (e.target as Element).closest(".tile")) return;
+            // clicks are rounded to whole pixels, so at an edge go by the photo being shown
+            const p = under(e) ?? (hover?.featured ? null : hover);
             if (p) onOpen(p.id, true);
           }}
           onPointerDown={(e) => {
             const r = rot.current;
             r.moved = 0;
-            if (mode !== "sphere" || e.button) return;
+            if ((mode !== "sphere" && !long) || e.button) return;
             r.drag = true;
             r.vx = r.vy = 0;
           }}
           onPointerMove={(e) => {
             const r = rot.current;
+            if (long && r.drag) {
+              r.moved += Math.abs(e.movementX) + Math.abs(e.movementY);
+              if (r.moved <= 6) return;
+              if (!e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId);
+              r.vx = 0.7 * r.vx + 0.3 * e.movementX;
+              panTo(pan.current.x - e.movementX, true);
+              return;
+            }
             if (flatMode) {
               if (e.pointerType !== "touch" && !(e.target as Element).closest(".tile")) setHover(under(e));
               return;
@@ -338,7 +389,11 @@ export default function Field({ onOpen }: { onOpen: (id: string, every: boolean)
             r.y += r.vy;
             r.x = Math.max(-32, Math.min(32, r.x + r.vx));
           }}
-          onPointerUp={() => (rot.current.drag = false)}
+          onPointerUp={() => {
+            const r = rot.current;
+            if (long && r.drag && r.moved > 6) panTo(pan.current.x - r.vx * 14); // a flick keeps gliding
+            r.drag = false;
+          }}
           onPointerCancel={() => (rot.current.drag = false)}
           onPointerLeave={(e) => {
             if (!e.currentTarget.hasPointerCapture(e.pointerId)) rot.current.drag = false;
@@ -346,8 +401,7 @@ export default function Field({ onOpen }: { onOpen: (id: string, every: boolean)
             setHover(null);
           }}
         >
-          {plan && <Lens w={plan.box.w} h={plan.box.h} radius={plan.radius} still={still} turn={turn} onReach={passed} />}
-          <Archive spots={flatMode ? layout.spots : null} w={w} h={h} still={still} />
+          <Archive spots={flatMode ? layout.spots : null} pan={pan} long={long} w={w} h={h} still={still} />
           <div className="world" ref={world}>
             {w > 0 && photos.map((p, i) => {
               const s = layout.spots.get(p.id)!;
@@ -373,6 +427,7 @@ export default function Field({ onOpen }: { onOpen: (id: string, every: boolean)
                     rot.current.hold = true;
                     setHover(p);
                     face(p);
+                    if (long) panTo(s.x - w / 2, true);
                   }}
                   onBlur={() => {
                     rot.current.hold = false;
@@ -389,9 +444,32 @@ export default function Field({ onOpen }: { onOpen: (id: string, every: boolean)
           ))}
           {zoom && <span className="zoom" style={zoom}><img key={hover!.id} src={src(hover!, "s")} alt="" /></span>}
         </div>
+        {long > 0 && (
+          <div className="focal">
+            <p><b ref={readout}>{MARKS[0]}</b> mm</p>
+            <div>
+              <input
+                ref={slider}
+                type="range"
+                min="0"
+                max="1"
+                step="any"
+                defaultValue="0"
+                aria-label="Focal length"
+                onChange={(e) => panTo(+e.target.value * far)}
+                onKeyDown={(e) => {
+                  const way = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+                  if (!way) return;
+                  e.preventDefault();
+                  panTo(pan.current.aim + way * w * 0.5);
+                }}
+              />
+              {marks(layout, w).map(({ mm, at }) => <span key={mm} style={{ "--at": at } as React.CSSProperties}>{mm}</span>)}
+            </div>
+          </div>
+        )}
         <div className="field-foot">
           <span>{hover ? (hover.featured ? hover.title : `${hover.title}, ${day(hover.at)}`) + (mode === "lens" && hover.mm ? `, ${hover.mm} mm` : "") : ""}</span>
-          {mode === "lens" && !still && <button className="link" onClick={() => { setReach(0); setTurn(turn + 1); }}>Turn it again</button>}
           {mode === "sphere" && !still && <button className="link" onClick={() => setSpin(!spin)}>{spin ? "Stop turning" : "Keep turning"}</button>}
         </div>
       </div>

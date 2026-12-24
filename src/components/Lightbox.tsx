@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { byId, day, frames, photos, settings, src, srcSet, time } from "../photos";
+import { usePref } from "../hooks";
 import Viewfinder, { FocusScreen } from "./Viewfinder";
 
 export default function Lightbox({ id, all, onGo, onClose }: { id: string; all: boolean; onGo: (id: string) => void; onClose: () => void }) {
@@ -10,6 +11,8 @@ export default function Lightbox({ id, all, onGo, onClose }: { id: string; all: 
   const [list, setList] = useState(all || !p.featured ? frames : photos);
   if (!p.featured && list !== frames) setList(frames);
   const i = list.indexOf(p);
+  const [points, setPoints] = usePref("focus-points", false);
+  const [readout, setReadout] = usePref("readout", true);
   const go = (step: number) => onGo(list[(i + step + list.length) % list.length].id);
 
   useEffect(() => {
@@ -65,13 +68,17 @@ export default function Lightbox({ id, all, onGo, onClose }: { id: string; all: 
         }}
       >
         <img key={p.id} src={src(p, "l")} srcSet={srcSet(p)} sizes="100vw" width={p.w} height={p.h} alt={p.title} draggable={false} style={{ backgroundColor: p.palette[0] }} />
-        <FocusScreen key={`af${p.id}`} p={p} />
+        {points && <FocusScreen key={`af${p.id}`} p={p} />}
       </div>
       <div className="box-bar">
         <div className="box-text">
           <h2>{p.title}</h2>
           <p>{day(p.at)}, {time(p.at)}</p>
           <p>{[...settings(p), p.lens].filter(Boolean).join("  ")}</p>
+        </div>
+        <div className="box-checks">
+          <label><input type="checkbox" checked={points} onChange={(e) => setPoints(e.target.checked)} />Focus points on photo</label>
+          <label><input type="checkbox" checked={readout} onChange={(e) => setReadout(e.target.checked)} />Viewfinder display</label>
         </div>
         <div className="swatches" aria-hidden="true">{p.palette.map((c) => <i key={c} style={{ background: c }} />)}</div>
         <div className="box-nav">
@@ -81,7 +88,7 @@ export default function Lightbox({ id, all, onGo, onClose }: { id: string; all: 
           <button onClick={onClose}>Close</button>
         </div>
       </div>
-      <Viewfinder p={p} />
+      {readout && <Viewfinder p={p} />}
     </dialog>
   );
 }

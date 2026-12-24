@@ -4,7 +4,7 @@ import { Photo } from "../photos";
 // Laid out like the Canon EOS Rebel T4i's finder. Parts the camera file says nothing about stay unlit.
 const POINTS = [[0, 0], [0, -47], [0, 47], [-51, -25], [51, -25], [-51, 25], [51, 25], [-86, 0], [86, 0]];
 
-/** The nine AF points and the metering circle, which light up over the photo and fade. */
+/** The nine AF points and the metering circle, which flash red as if focusing, then stay over the photo. */
 export function FocusScreen({ p }: { p: Photo }) {
   const ref = useRef<SVGSVGElement>(null);
   const [box, setBox] = useState<React.CSSProperties>({ display: "none" });

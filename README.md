@@ -3,7 +3,7 @@
 The photography site: birds, Tanzania and California, sorted by when each frame was taken.
 
 - **Opening**: a nine-blade iris that opens onto the lion as you scroll.
-- **Rearrange**: one set of photos that moves between a sphere, days, hours, colors and focal lengths. For focal lengths, a zoom ring turns from 17 to 600 mm under its distance window, and each photo appears at the length it was shot at.
+- **Rearrange**: one set of photos that moves between a sphere, days, hours, colors and focal lengths. For focal lengths, the photos run in one long row, and a slider scrolls through it from 17 to 600 mm.
 - **Photos**: chapters in the order they were shot, never cropped.
 - **Every frame**: the full archive on a timeline. Press a date to open that day’s photos.
 - Any open photo has its own link, such as `/#/p/5349`.
