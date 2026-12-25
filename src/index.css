@@ -68,12 +68,14 @@ h1,h2,h3,p,figure{margin:0}
 .hero-name{position:absolute;left:var(--pad);bottom:clamp(76px,9vh,96px);opacity:var(--name);transform:translateY(calc((1 - var(--name))*-60px));pointer-events:none}
 .hero-name svg{display:block;width:min(48vw,108vh);height:auto}
 .hero-cue{position:absolute;right:var(--pad);bottom:28px;font-size:15px;font-weight:400;opacity:var(--name)}
+.hero-tilt{position:absolute;left:var(--pad);bottom:16px;min-height:44px;font-size:15px;font-weight:400;text-decoration:underline;text-underline-offset:5px;opacity:var(--name)}
+.opened .hero-tilt{visibility:hidden}
 .hero-cap{position:absolute;left:0;bottom:0;padding:120px var(--pad) 26px;width:100%;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 26px;font-size:16px;font-weight:400;opacity:var(--open);visibility:hidden;background:linear-gradient(transparent,rgba(0,0,0,.62));white-space:pre-wrap}
 .hero-cap b{font-family:var(--cn);font-weight:950;text-transform:uppercase;font-size:clamp(34px,4vw,60px);line-height:1}
 .opened .hero-cap{visibility:visible}
 .hero-still{height:100vh;height:100svh}
 .hero-still .hero-cue{display:none}
-.hero-name,.hero-cap,.hero-cue{z-index:1}
+.hero-name,.hero-cap,.hero-cue,.hero-tilt{z-index:1}
 .hero-still .hero-stick::after{height:100%;background:linear-gradient(rgba(0,0,0,.62),transparent 150px),linear-gradient(to top right,rgba(0,0,0,.85),rgba(0,0,0,.6) 35%,transparent 65%)}
 .hero-still .hero-name{bottom:150px;text-shadow:0 2px 30px rgba(0,0,0,.5)}
 

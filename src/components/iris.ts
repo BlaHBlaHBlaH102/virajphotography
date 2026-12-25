@@ -7,6 +7,8 @@ export type Iris = {
   /** Center of the opening and its radius, in CSS pixels. */
   cx: number; cy: number; r: number;
   turn: number;
+  /** How far the viewer stands off the middle, right and up, as a slope. */
+  lookX: number; lookY: number;
   /** Strength of the sun, and depth of the barrel behind the blades, 0 to 1. */
   sun: number; depth: number;
 };
@@ -15,7 +17,7 @@ export const BLADES = 7;
 const VERT = `attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`;
 const FRAG = `precision highp float;
 uniform vec2 size;uniform float k;
-uniform vec3 hole;uniform float turn,sun,depth;uniform vec3 glow;
+uniform vec3 hole;uniform float turn,sun,depth;uniform vec2 look;uniform vec3 glow;
 const float N=${BLADES}.,STEP=6.2831853/N;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -112,10 +114,11 @@ void main(){
   // the viewer looks straight down the middle of the lens
   vec2 p=s/R;
   float px=1.2/(R*k);
-  vec2 lean=s/F; // how far the ray moves outward for each radius it goes down behind the blades
+  vec2 lean=s/F-look; // how far the ray moves across for each radius it goes down behind the blades
 
   // the sun stands just inside the rim, up and to the right
   float sa=.86;vec2 sunP=at(sa)*.80;
+  sunP+=look*.5; // it is far off, so it slides along the rim as the viewer moves
   vec2 sunS=sunP*R;
 
   float d=outside(p);
@@ -211,7 +214,7 @@ export function createIris(canvas: HTMLCanvasElement, glow: number[]) {
   const p = gl.getAttribLocation(prog, "p");
   gl.enableVertexAttribArray(p);
   gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-  const u = Object.fromEntries(["size", "k", "hole", "turn", "sun", "depth", "glow"].map((n) => [n, gl.getUniformLocation(prog, n)]));
+  const u = Object.fromEntries(["size", "k", "hole", "turn", "sun", "depth", "look", "glow"].map((n) => [n, gl.getUniformLocation(prog, n)]));
   gl.uniform3f(u.glow, glow[0], glow[1], glow[2]);
   return (i: Iris, k: number) => {
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -221,6 +224,7 @@ export function createIris(canvas: HTMLCanvasElement, glow: number[]) {
     gl.uniform1f(u.turn, i.turn);
     gl.uniform1f(u.sun, i.sun);
     gl.uniform1f(u.depth, i.depth);
+    gl.uniform2f(u.look, i.lookX, i.lookY);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 }

@@ -2,7 +2,7 @@
 
 The photography site: birds, Tanzania and California, sorted by when each frame was taken.
 
-- **Opening**: a seven-blade iris, drawn in 3D, that you fly through onto the Golden Gate Bridge as you scroll.
+- **Opening**: a seven-blade iris, drawn in 3D, that you fly through onto the Golden Gate Bridge as you scroll. Tilting a phone or tablet shifts the view down the lens.
 - **Rearrange**: one set of photos that moves between a sphere, days, hours, colors and focal lengths. For focal lengths, the photos run in one long row, and a slider scrolls through it from 17 to 600 mm.
 - **Photos**: chapters in the order they were shot, never cropped.
 - **Every frame**: the full archive on a timeline. Press a date to open that day’s photos.
